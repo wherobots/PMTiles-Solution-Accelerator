@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Seattle Commercial Intelligence</title>
+    <meta name="viewport" content="initial-scale=1,maximum-scale=1,user-scalable=no" />
+    
+    <script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
+    <link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet" />
+    
+    <script src="https://unpkg.com/pmtiles@2.11.0/dist/index.js"></script>
+    <style>
+        body { margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #map { position: absolute; top: 0; bottom: 0; width: 100%; }
+        
+        /* Floating Control Panel */
+        #console {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 300px;
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            z-index: 100;
+        }
+        h1 { font-size: 18px; margin: 0 0 10px 0; color: #333; }
+        p { font-size: 13px; color: #666; margin-bottom: 20px; }
+        
+        /* Slider Styling */
+        .session { margin-bottom: 20px; }
+        .row { height: 12px; width: 100%; }
+        .colors {
+            background: linear-gradient(to right, #cccccc, #fee0d2, #fc9272, #de2d26);
+            margin-bottom: 5px;
+        }
+        .label { display: flex; justify-content: space-between; font-size: 12px; color: #999; }
+        input[type=range] { width: 100%; }
+    </style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<div id="console">
+    <h1>Commercial Density IQ</h1>
+    <p>Downtown Seattle Retail Analysis</p>
+    
+    <div class="session">
+        <h2>Tenant Density</h2>
+        <div class="row colors"></div>
+        <div class="label">
+            <span>0</span>
+            <span>High Density</span>
+        </div>
+    </div>
+
+    <div class="session">
+        <h2>Filter: Min Tenants</h2>
+        <div class="row" id="filter-val">
+            <input id="slider" type="range" min="0" max="10" step="1" value="0" />
+            <label id="active-count">Showing all buildings</label>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 1. Initialize the PMTiles Protocol
+    let protocol = new pmtiles.Protocol();
+    maplibregl.addProtocol("pmtiles", protocol.tile);
+
+    // TODO: REPLACE THIS URL with your S3 URL or local file path
+    // Example S3: 'https://your-bucket.s3.amazonaws.com/seattle_commercial.pmtiles'
+    // Example Local: 'pmtiles://./seattle_commercial.pmtiles' (requires local server)
+    const PMTILES_URL = 'https://wherobots-examples.s3.us-west-2.amazonaws.com/tiles/overture-blog/nyc_PMtiles_demo.pmtiles';
+
+    const map = new maplibregl.Map({
+        container: 'map',
+        style: {
+            "version": 8,
+            "sources": {
+                "carto-dark": {
+                    "type": "raster",
+                    "tiles": [
+                        "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+                        "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+                        "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png"
+                    ],
+                    "tileSize": 256,
+                    "attribution": '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+                }
+            },
+            "layers": [
+                {
+                    "id": "carto-basemap",
+                    "type": "raster",
+                    "source": "carto-dark",
+                    "minzoom": 0,
+                    "maxzoom": 20
+                }
+            ]
+        },
+        center: [-122.338, 47.610], // Downtown Seattle
+        zoom: 14.5,
+        pitch: 45, // Tilt to see 3D extrusion
+        bearing: -20
+    });
+
+    map.on('load', () => {
+        // 2. Add the PMTiles Source
+        map.addSource('commercial-iq', {
+            type: 'vector',
+            url: `pmtiles://${PMTILES_URL}`
+        });
+
+        // 3. Add the 3D Extrusion Layer
+        map.addLayer({
+            'id': 'buildings-3d',
+            'type': 'fill-extrusion',
+            'source': 'commercial-iq',
+            'source-layer': 'buildings', // Must match 'layer_name' from Python export
+            'paint': {
+                // Color: Data-driven based on 'tenant_count'
+                // 0 = Grey, 1-3 = Light Orange, 5+ = Red
+                'fill-extrusion-color': [
+                    'interpolate', ['linear'], ['get', 'tenant_count'],
+                    0, '#cccccc',
+                    1, '#fee0d2',
+                    3, '#fc9272',
+                    5, '#de2d26'
+                ],
+                // Height: Data-driven based on Overture 'height'
+                'fill-extrusion-height': ['get', 'height'],
+                'fill-extrusion-base': 0,
+                'fill-extrusion-opacity': 0.9
+            }
+        });
+
+        // 4. Interaction: Click to inspect
+        map.on('click', 'buildings-3d', (e) => {
+            const props = e.features[0].properties;
+            
+            new maplibregl.Popup()
+                .setLngLat(e.lngLat)
+                .setHTML(`
+                    <strong>Building ID:</strong> ${props.building_id}<br/>
+                    <strong>Tenant Count:</strong> ${props.tenant_count}<br/>
+                    <hr style="margin: 5px 0; border: 0; border-top: 1px solid #eee;">
+                    <em>${props.tenant_list || 'No Retail Data'}</em>
+                `)
+                .addTo(map);
+        });
+
+        // Change cursor on hover
+        map.on('mouseenter', 'buildings-3d', () => { map.getCanvas().style.cursor = 'pointer'; });
+        map.on('mouseleave', 'buildings-3d', () => { map.getCanvas().style.cursor = ''; });
+
+        // 5. Filter Logic (The Slider)
+        document.getElementById('slider').addEventListener('input', (e) => {
+            const minTenants = parseInt(e.target.value);
+            
+            // Update the UI Label
+            document.getElementById('active-count').innerText = minTenants > 0 
+                ? `Showing buildings with >= ${minTenants} tenants`
+                : "Showing all buildings";
+
+            // Apply the Filter
+            map.setFilter('buildings-3d', ['>=', ['get', 'tenant_count'], minTenants]);
+        });
+    });
+</script>
+
+</body>
+</html>
