@@ -42,10 +42,10 @@ buildings_df = sedona.sql(f"""
 
 # Retail POIs
 pois_df = sedona.sql(f"""
-    SELECT fsq_place_id, name as store_name, geometry as p_geom
-    FROM wherobots_open_data.foursquare.places
+    SELECT id as place_id, names.primary as store_name, geometry as p_geom
+    FROM wherobots_open_data.overture_maps_foundation.places_place
     WHERE ST_Intersects(geometry, ST_GeomFromWKT('{SEATTLE_BBOX}'))
-    AND (array_contains(fsq_category_labels, 'Retail') OR array_contains(fsq_category_labels, 'Dining and Drinking'))
+    AND taxonomy.hierarchy[0] IN ('shopping', 'food_and_drink')
 """)
 
 # 4. Spatial Join (Tenants -> Buildings)
