@@ -4,7 +4,7 @@
 This repository contains a Solutions Accelerator designed to teach developers how to build a serverless site-selection engine using Wherobots and Apache Sedona.
 
 By following this guide, you will build a pipeline that:
-1. Ingests Overture Maps building footprints and Foursquare retail points of interest.
+1. Ingests Overture Maps building footprints and retail and dining points of interest.
 2. Performs a spatial join to link retail tenants to specific buildings.
 3. Aggregates data to calculate a "Commercial Intensity" score for every building.
 4. Exports the result as a PMTiles archive for serverless 3D visualization.
@@ -41,8 +41,7 @@ Build the interactive 3D map using MapLibre GL JS to visualize your results.
 ## Data Sources
 
 This project uses open data available natively in the Wherobots Catalog:
-- **Overture Maps Foundation**: Building footprints (Theme: Buildings).
-- **Foursquare**: Points of Interest (Table: Places).
+- **Overture Maps Foundation**: Building footprints (Theme: Buildings) and points of interest (Theme: Places).
 
 ## License
 
